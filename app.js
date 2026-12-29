@@ -581,11 +581,70 @@ function jarCard() {
 }
 
 // ---------- screens
+// ---------- staff attendance: one record per person per day, so repeated taps never double count
+let staffMode = 'day', staffDay = '', staffFrom = '', staffTo = '';
+const STATUS = [['in', 'حاضر'], ['out', 'غايب'], ['leave', 'إجازة']];
+const LATE = [[0, 'بالوقت'], [1, 'دقيقة'], [30, 'نص ساعة'], [60, 'ساعة']];
+const lateText = (m) => [Math.floor(m / 60) && `${Math.floor(m / 60)} ساعة`, m % 60 && `${m % 60} دقيقة`].filter(Boolean).join(' و') || 'ماكو';
+function mark(day, id, rec) {
+  const d = { ...(db.attend || {})[day] };
+  if (rec) d[id] = rec; else delete d[id];
+  db.attend = { ...db.attend, [day]: d }; commit();
+}
+// the pay cycle runs from the 12th to the 11th of the next month
+function payCycle() {
+  const d = new Date(), y = d.getFullYear(), m = d.getMonth() - (d.getDate() < 12 ? 1 : 0);
+  return [dateValue(new Date(y, m, 12).getTime()), dateValue(new Date(y, m + 1, 11).getTime())];
+}
+function periodRows(from, to) {
+  const days = Object.entries(db.attend || {}).filter(([k]) => k >= from && k <= to);
+  return (db.staff || []).map((p) => {
+    const r = days.map(([, d]) => d[p.id]).filter(Boolean), count = (k) => r.filter((x) => x.s === k).length;
+    return { p, came: count('in'), absent: count('out'), leave: count('leave'), times: r.filter((x) => x.late > 0).length, late: r.reduce((a, x) => a + (x.late || 0), 0) };
+  }).filter((x) => !x.p.gone || x.came + x.absent + x.leave);
+}
+function staffView() {
+  const today = dateValue(Date.now()), day = staffDay || today, cycle = payCycle(), from = staffFrom || cycle[0], to = staffTo || cycle[1];
+  const staff = (db.staff || []).filter((p) => !p.gone), marks = (db.attend || {})[day] || {};
+  const top = [header('حضور الموظفين', 'more'), chips([['day', 'تسجيل اليوم'], ['month', 'الخلاصة التراكمية']], staffMode, (v) => { staffMode = v; render(); })];
+  if (staffMode === 'month') {
+    const rows = periodRows(from, to);
+    const pickDate = (label, value, set) => h('label', {}, label, h('input', { type: 'date', value, onchange: (e) => { set(e.target.value); render(); } }));
+    return [top, h('div', { class: 'row' }, pickDate('من يوم', from, (v) => { staffFrom = v; }), pickDate('لغاية يوم', to, (v) => { staffTo = v; })),
+      rows.length ? rows.map((x) => card(h('h2', {}, x.p.name), h('div', { class: 'g3' }, [['داوم', x.came, 'green'], ['غاب', x.absent, 'red'], ['إجازة', x.leave, '']].map(([l, v, c]) => h('div', { class: 'center' }, h('span', { class: 'big ' + c }, String(v)), h('small', {}, l)))),
+        muted(x.times ? `تأخر ${x.times} مرة · المجموع ${lateText(x.late)}` : 'ما متأخر'))) : empty('بعد ما أكو أسماء.'),
+      rows.length > 0 && btn('تنزيل الخلاصة (Excel)', () => download(`mishkat-attendance-${from}-${to}.csv`, 'text/csv', csv([['الموظف', 'أيام الدوام', 'أيام الغياب', 'أيام الإجازة', 'مرات التأخير', 'دقائق التأخير'], ...rows.map((x) => [x.p.name, x.came, x.absent, x.leave, x.times, x.late])])))];
+  }
+  const names = field('أضيفي أسماء (كل اسم بسطر)', '', { multi: true, rows: 3 });
+  const add = () => {
+    const have = new Set(staff.map((p) => p.name));
+    const fresh = [...new Set(names.input.value.split('\n').map((n) => n.trim()).filter(Boolean))].filter((n) => !have.has(n));
+    if (!fresh.length) return;
+    db.staff = [...(db.staff || []), ...fresh.map((name) => ({ id: uid(), name }))]; commit();
+  };
+  const person = (p) => {
+    const r = marks[p.id];
+    const other = r?.late > 0 && !LATE.some(([m]) => m === r.late);
+    return card(h('div', { class: 'top' }, h('b', { class: 'grow' }, p.name), h('div', {}, btn('حذف', () => { if (confirm(`حذف ${p.name} من القائمة؟ سجله القديم يبقى بالخلاصة.`)) { p.gone = true; commit(); } }, 'line'))),
+      chips(STATUS, r?.s, (v) => mark(day, p.id, r?.s === v ? null : { s: v, late: 0 })),
+      r?.s === 'in' && h('small', {}, 'التأخير:'),
+      r?.s === 'in' && chips([...LATE, [-1, other ? lateText(r.late) : 'غير وقت']], other ? -1 : r.late, (v) => {
+        if (v === -1) { const t = prompt('كم دقيقة تأخر؟', r.late || ''); if (t === null) return; v = Math.min(1440, Math.round(num(t))); }
+        mark(day, p.id, { s: 'in', late: v });
+      }));
+  };
+  const n = (k) => staff.filter((p) => marks[p.id]?.s === k).length;
+  return [top, h('label', {}, 'اليوم', h('input', { type: 'date', value: day, max: today, onchange: (e) => { staffDay = e.target.value === today ? '' : e.target.value; render(); } })),
+    staff.length > 0 && card(h('b', {}, `حاضر ${n('in')} · غايب ${n('out')} · إجازة ${n('leave')} · ما مسجل ${staff.length - n('in') - n('out') - n('leave')}`),
+      btn('الباقين كلهم حاضرين ✅', () => { const d = { ...marks }; staff.forEach((p) => { d[p.id] ||= { s: 'in', late: 0 }; }); db.attend = { ...db.attend, [day]: d }; commit(); }, 'ok')),
+    staff.map(person), card(names.el, btn('إضافة', add))];
+}
 const views = {
+  staff: staffView,
   today() {
     const due = dueToday(), done = doneToday(), total = due.length + done;
     return [heroCard(done, total, due.length),
-      h('div', { class: 'sections' }, [['health', '💧', 'الصحة'], ['money', '💰', 'المالية'], ['goals', '⛰️', 'الأهداف'], ['calendar', '📅', 'التقويم'], ['year', '🔵', 'سنتي'], ['reset', '🌿', 'ترتيب الشهر']].map(([k, i, t]) => btn([h('span', { class: 'ico' }, i), h('span', {}, t)], () => go(k), 'chip'))),
+      h('div', { class: 'sections' }, [['health', '💧', 'الصحة'], ['money', '💰', 'المالية'], ['goals', '⛰️', 'الأهداف'], ['calendar', '📅', 'التقويم'], ['year', '🔵', 'سنتي'], ['reset', '🌿', 'ترتيب الشهر'], ['staff', '👥', 'الحضور']].map(([k, i, t]) => btn([h('span', { class: 'ico' }, i), h('span', {}, t)], () => go(k), 'chip'))),
       sceneBar(), habitCards(), planCards(), pushCard(), demoCard(),
       h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'ثوابت الشهر 📌'), btn('كل الثوابت', () => go('fixed'), 'line')),
       fixedList().slice(0, 2).map(fixedCard),
@@ -786,8 +845,8 @@ const views = {
       card(h('b', {}, 'الأمثلة التجريبية'), hasDemo() ? btn('امسح الأمثلة', clearDemo, 'line') : btn('املأ بأمثلة', fillDemo, 'light'))];
   },
   more() {
-    const links = [['fixed', 'الثوابت الشهرية', 'الرواتب والإيجار'], ['alerts', 'الإشعارات', 'إنجاز وتأجيل'], ['calendar', 'التقويم', 'وبطاقة قبل الموعد'], ['dial', 'ساعة الالتزامات', 'يومك في دائرة'], ['cash', 'ميزان الأيام', 'الداخل والطالع'], ['owner', 'استلام من المالك', 'وتبليغ واتساب'], ['parties', 'المقاولون والموردون', 'اتصال ومستحقات'], ['estate', 'العقارات والاستثمار', 'إيجارات وأقساط'], ['promises', 'القرارات والوعود', 'منو وفى'], ['board', 'لوحتي', 'كيف يومك؟'], ['habits', 'متابعاتي', 'إنجاز الأسبوع'], ['reports', 'البحث والتقارير', 'Excel وPDF'], ['health', 'الصحة', 'ماء ونوم ورياضة'], ['goals', 'أهدافي', 'ولوحة الطموح'], ['reset', 'ترتيب الشهر', 'بداية مرتبة'], ['year', 'سنتي بالنقاط', 'كل يوم نقطة'], ['settings', 'الإعدادات', 'المظهر والتنبيه']];
-    return [h('h1', {}, 'كل الأقسام'), demoCard(), h('div', { class: 'g2' }, links.map((l, i) => tile(l[1], l[2], () => go(l[0]), [0, 3, 4, 7, 8, 11].includes(i) ? 'deep' : '')))];
+    const links = [['staff', 'حضور الموظفين', 'تسجيل وخلاصة الشهر'], ['fixed', 'الثوابت الشهرية', 'الرواتب والإيجار'], ['alerts', 'الإشعارات', 'إنجاز وتأجيل'], ['calendar', 'التقويم', 'وبطاقة قبل الموعد'], ['dial', 'ساعة الالتزامات', 'يومك في دائرة'], ['cash', 'ميزان الأيام', 'الداخل والطالع'], ['owner', 'استلام من المالك', 'وتبليغ واتساب'], ['parties', 'المقاولون والموردون', 'اتصال ومستحقات'], ['estate', 'العقارات والاستثمار', 'إيجارات وأقساط'], ['promises', 'القرارات والوعود', 'منو وفى'], ['board', 'لوحتي', 'كيف يومك؟'], ['habits', 'متابعاتي', 'إنجاز الأسبوع'], ['reports', 'البحث والتقارير', 'Excel وPDF'], ['health', 'الصحة', 'ماء ونوم ورياضة'], ['goals', 'أهدافي', 'ولوحة الطموح'], ['reset', 'ترتيب الشهر', 'بداية مرتبة'], ['year', 'سنتي بالنقاط', 'كل يوم نقطة'], ['settings', 'الإعدادات', 'المظهر والتنبيه']];
+    return [h('h1', {}, 'كل الأقسام'), demoCard(), h('div', { class: 'g2' }, links.map((l, i) => tile(l[1], l[2], () => go(l[0]), [0, 3, 4, 7, 8, 11, 12, 15].includes(i) ? 'deep' : '')))];
   },
 };
 const TABS = [['today', 'يومي', '☀️'], ['health', 'الصحة', '💧'], ['money', 'المالية', '💰'], ['goals', 'الأهداف', '⛰️'], ['dashboard', 'اللوحة', '📊'], ['projects', 'المشاريع', '🏗️'], ['notes', 'المفكرة', '📝'], ['more', 'المزيد', '✨']];
