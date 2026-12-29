@@ -27,7 +27,7 @@ function h(tag, props, ...kids) {
   for (const [k, v] of Object.entries(props || {})) {
     if (k.startsWith('on')) el[k] = v;
     else if (k === 'class') el.className = v;
-    else if (v !== undefined && v !== false) el[k] = v;
+    else if (v !== undefined && v !== false) { if (k.includes('-')) el.setAttribute(k, v); else el[k] = v; }
   }
   for (const kid of kids.flat(Infinity)) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
   return el;
@@ -439,6 +439,8 @@ function scene(pct) {
     P('M0 186Q100 168 200 188T400 182V230H0z', night ? '#28465A' : '#A9CDB4'),
     tree(24, 200, 1), tree(46, 208, 1.2), tree(245, 200, 0.9), tree(375, 204, 1.2), tree(352, 196, 0.8),
     P('M292 184h34v22h-34z', night ? '#6B5340' : '#C79A74'), P('M286 186l23-19 23 19z', '#7A4E6E'), P('M304 193h9v13h-9z', night ? '#FFE08A' : '#6E4A3A'),
+    night ? '' : svg('g', { class: 'bob' }, P('M250 40l13 18-13 22-13-22z', '#F2A95B'), P('M250 40v40M237 58h26', 'none', { stroke: '#7A4E6E', 'stroke-width': 1 }), P('M250 80q10 16-2 28t4 30', 'none', { stroke: '#7A4E6E', 'stroke-width': 1 })),
+    ...db.habits.filter((x) => x.marks[dateValue(dayStart())]).slice(0, 10).map((x, i) => svg('g', { class: 'bloom' }, P(`M${70 + i * 19} 214v-12`, 'none', { stroke: '#3F7A55', 'stroke-width': 2 }), C(70 + i * 19, 200, 5, ['#8F7BD8', '#F29C9C', '#FFD96B', '#7C9BE0'][i % 4]), C(70 + i * 19, 200, 1.8, '#fff'))),
     svg('g', { class: 'birds', stroke: night ? '#CBB8F5' : '#4A3F61', 'stroke-width': 1.5, fill: 'none' }, P('M200 70q5-6 10 0q5-6 10 0', 'none'), P('M225 82q4-5 8 0q4-5 8 0', 'none')));
 }
 function heroCard(done, total, left) {
@@ -449,25 +451,79 @@ function heroCard(done, total, left) {
     h('div', { class: 'living-pills' }, h('span', {}, `🔥 ${streak()} يوم متواصل`), h('span', {}, `⭐ ${pts} نقطة`), h('span', {}, `المستوى ${Math.floor(pts / 200) + 1}`)),
     h('div', { class: 'living-ring' }, ring(pct, `${done}/${total}`, 66, 'rgba(59,36,112,.2)', '#5B3A9E', '#3B2470')));
 }
+// starter habits, added once; each can be deleted from the habits screen
+const STARTERS = [['شرب الماء', '💧', 8, 'أكواب', 1], ['المشي', '🚶', 30, 'دقيقة', 10], ['القراءة', '📖', 10, 'صفحات', 5], ['نوم كافٍ', '🌙', 8, 'ساعات', 1],
+  ['متابعة الموقع', '🏗️', 1, '', 1], ['مراجعة الصندوق', '💰', 1, '', 1], ['الاتصال بالعائلة', '📞', 1, '', 1], ['دفتر الامتنان', '✏️', 1, '', 1]];
+if (!db.settings.seededHabits && !broken) {
+  db.settings.seededHabits = true;
+  db.habits = [...db.habits, ...STARTERS.filter(([n]) => !db.habits.some((x) => x.name === n)).map(([name, icon, target, unitName, inc]) => ({ id: uid(), name, icon, target, unit: unitName, inc, marks: {}, count: {} }))];
+  save();
+}
+let habitFilter = 'all';
+const runOf = (x) => { let n = 0; for (let j = x.marks[dateValue(dayStart())] ? 0 : -1; x.marks[dateValue(dayStart(j))]; j--) n++; return n; };
+function tapHabit(x) {
+  const key = dateValue(dayStart()), target = x.target || 1;
+  x.count = x.count || {};
+  if (x.marks[key]) { x.marks[key] = false; x.count[key] = 0; return commit(); }
+  x.count[key] = Math.min(target, (x.count[key] || 0) + (x.inc || 1));
+  if (x.count[key] >= target) { x.marks[key] = true; commit(); cheer(db.habits.every((y) => y.marks[key]) ? 'كملت عاداتك كلها 🌟' : 'عاشت إيدك'); } else commit();
+}
 function habitCards() {
   const key = dateValue(dayStart()), doneN = db.habits.filter((x) => x.marks[key]).length;
-  const add = (name) => { put('habits', { id: uid(), name, marks: {} }); commit(); };
-  const head = h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'عادات اليوم'), muted(db.habits.length ? `${doneN} من ${db.habits.length}` : ''), btn('تعديل', () => go('habits'), 'line'));
-  if (!db.habits.length) return [head, card(muted('اختر عادة وأتابعها وياك:'), h('div', { class: 'chips' }, ['متابعة الموقع', 'مراجعة الصندوق', 'مكالمات المتابعة', 'شرب الماء', 'المشي', 'القراءة'].map((n) => btn('+ ' + n, () => add(n), 'chip'))))];
-  return [head, h('div', { class: 'g2' }, db.habits.map((x, i) => {
-    const on = !!x.marks[key];
-    let run = 0; for (let j = on ? 0 : -1; x.marks[dateValue(dayStart(j))]; j--) run++;
-    return h('button', { type: 'button', class: `habit h${i % 4}${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { x.marks[key] = !on; commit(); if (!on) cheer(doneN + 1 === db.habits.length ? 'كملت عاداتك كلها 🌟' : 'عاشت إيدك'); } },
-      h('span', { class: 'tick' }, on ? '✓' : ''), h('b', {}, x.name), h('small', {}, `🔥 ${run} يوم`),
-      h('span', { class: 'dots' }, Array.from({ length: 7 }, (_, k) => h('i', { class: x.marks[dateValue(dayStart(k - 6))] ? 'f' : '' }))));
-  }))];
+  const shown = db.habits.filter((x) => habitFilter === 'all' || (habitFilter === 'done') === !!x.marks[key]);
+  return h('div', { class: 'card habits' }, h('div', { class: 'top' }, h('div', { class: 'grow' }, h('h2', {}, 'العادات'), muted(`${doneN} من ${db.habits.length} مكتملة`)), btn('+ عادة', () => go('habits'), 'line')),
+    chips([['all', 'الكل'], ['todo', 'الباقي'], ['done', 'المنجز']], habitFilter, (v) => { habitFilter = v; render(); }),
+    h('div', { class: 'g2' }, shown.map((x) => {
+      const i = db.habits.indexOf(x), on = !!x.marks[key], target = x.target || 1, c = on ? target : (x.count || {})[key] || 0, run = runOf(x);
+      return h('button', { type: 'button', class: `habit h${i % 6}${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => tapHabit(x) },
+        h('i', { class: 'fillup', style: `height:${Math.round(100 * c / target)}%` }),
+        h('span', { class: 'ico' }, x.icon || '🌿'), h('span', { class: 'tick' }, on ? '✓' : ''), h('b', {}, x.name),
+        h('small', {}, target > 1 ? `${c} / ${target} ${x.unit}` : on ? 'تم اليوم' : 'ليس بعد'),
+        h('small', {}, `🔥 ${run} · ${run >= 7 ? '🌻' : run >= 3 ? '🌷' : '🌱'}`),
+        h('span', { class: 'dots' }, Array.from({ length: 7 }, (_, k) => h('i', { class: x.marks[dateValue(dayStart(k - 6))] ? 'f' : '' }))));
+    })), !shown.length && muted('ماكو شي هنا.'));
+}
+
+// ---------- health
+const WORKOUTS = ['مشي', 'ركض', 'جيم', 'يوغا', 'سباحة', 'دراجة'];
+let sport = 'مشي', minutes = 30;
+const healthDay = (key = dateValue(Date.now())) => ({ water: 0, sleep: 0, steps: 0, workouts: [], ...(db.settings.health || {})[key] });
+function setHealth(patch) { const key = dateValue(Date.now()); db.settings.health = { ...db.settings.health, [key]: { ...healthDay(key), ...patch } }; commit(); }
+function glass(n) {
+  const fill = Math.min(1, n / 8) * 100;
+  return svg('svg', { width: 96, height: 130, viewBox: '0 0 96 130', 'aria-hidden': 'true' },
+    svg('rect', { x: 18, y: 122 - fill, width: 60, height: fill, fill: '#9DB8F0', class: 'water' }),
+    svg('path', { d: 'M14 18L20 122Q21 126 26 126H70Q75 126 76 122L82 18', fill: 'none', stroke: '#8B76C9', 'stroke-width': 4, 'stroke-linecap': 'round' }),
+    svg('path', { d: 'M56 4L44 104', stroke: '#F29C9C', 'stroke-width': 6, 'stroke-linecap': 'round' }), svg('circle', { cx: 80, cy: 20, r: 12, fill: '#FFD96B' }));
+}
+
+// ---------- money of the month
+const BUDGET = [['البيت', '#E98C7C'], ['الأكل', '#3B2470'], ['النقل', '#7C9BE0'], ['العمل', '#7C5CC4'], ['أخرى', '#6FAE88']];
+function monthCards() {
+  const month = dateValue(Date.now()).slice(0, 7), all = db.settings.ledger || [], list = all.filter((x) => dateValue(x.at).startsWith(month));
+  const total = (t) => list.filter((x) => x.type === t).reduce((a, x) => a + x.amount, 0), inS = total('in'), outS = total('out');
+  const type = select('النوع', 'out', [['out', 'صرف'], ['in', 'وارد']]), cat = select('الصنف', 'البيت', BUDGET.map(([c]) => [c, c]));
+  const title = field('الوصف'), amount = field('المبلغ', '', { inputMode: 'numeric' });
+  const limits = db.settings.budget || {}, spent = (c) => list.filter((x) => x.type === 'out' && x.cat === c).reduce((a, x) => a + x.amount, 0);
+  const days = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate(), calm = db.settings.nospend || {};
+  return [
+    h('div', { class: 'card' }, h('h2', {}, 'هذا الشهر'), h('div', { class: 'g2' }, h('div', { class: 'stat in' }, muted('داخل'), h('div', { class: 'mid' }, money(inS))), h('div', { class: 'stat out' }, muted('طالع'), h('div', { class: 'mid' }, money(outS)))),
+      h('div', { class: 'top stat' }, h('div', { class: 'grow' }, muted('الباقي للصرف أو التوفير'), h('div', { class: 'big', dir: 'ltr' }, money(inS - outS))), h('span', { class: 'pig' }, '🐷')),
+      h('div', { class: 'row' }, type.el, cat.el), title.el, amount.el,
+      btn('أضف', () => { const n = num(amount.input.value); if (!(n > 0)) return alert('اكتب المبلغ'); db.settings.ledger = [{ id: uid(), type: type.input.value, cat: cat.input.value, title: title.input.value.trim(), amount: n, at: Date.now() }, ...all]; commit(); cheer('انسجل'); }),
+      list.slice(0, 5).map((x) => h('div', { class: 'top' }, h('span', { class: 'grow' }, x.title || x.cat), h('b', { class: x.type === 'in' ? 'green' : 'red' }, money(x.amount)), btn('×', () => { if (confirm('حذف الحركة؟')) { db.settings.ledger = all.filter((y) => y.id !== x.id); commit(); } }, 'plain')))),
+    h('div', { class: 'card' }, h('h2', {}, 'الميزانية'), muted('المس الصنف حتى تحدد حدّه'), BUDGET.map(([c, color]) => { const v = spent(c), max = limits[c] || 0;
+      return h('button', { type: 'button', class: 'plain', style: 'flex-direction:column;align-items:stretch;gap:2px', onclick: () => { const n = prompt(`حد ${c} الشهري بالدينار`, max || ''); if (n !== null) { db.settings.budget = { ...limits, [c]: num(n) }; commit(); } } },
+        h('span', { class: 'top' }, h('span', { class: 'grow' }, c), h('small', { class: max && v > max ? 'red' : '' }, `${money(v)} / ${max ? money(max) : '—'}`)), h('span', { class: 'bar' }, h('i', { style: `width:${max ? Math.min(100, 100 * v / max) : 0}%;background:${color}` }))); })),
+    h('div', { class: 'card' }, h('h2', {}, 'أيام بلا إنفاق'), muted(`${Object.keys(calm).filter((k) => k.startsWith(month) && calm[k]).length} هذا الشهر`), h('div', { class: 'g7' }, Array.from({ length: days }, (_, i) => { const key = `${month}-${pad(i + 1)}`;
+      return btn(String(i + 1), () => { db.settings.nospend = { ...calm, [key]: !calm[key] }; commit(); }, 'chip day' + (calm[key] ? ' sel' : '')); })))];
 }
 function jarCard() {
   const j = db.settings.jar || { goal: 0, saved: 0 }, pct = j.goal ? Math.min(100, Math.round(100 * j.saved / j.goal)) : 0;
   const amount = field('المبلغ', '', { inputMode: 'numeric' }), goal = field('الهدف بالدينار', j.goal || '', { inputMode: 'numeric' });
   const move = (sign) => { const n = num(amount.input.value); if (!(n > 0)) return alert('اكتب المبلغ'); if (sign < 0 && n > j.saved) return alert('المبلغ أكبر من الموجود بالحصالة'); db.settings.jar = { ...j, saved: j.saved + sign * n }; commit(); cheer(sign > 0 ? 'انضاف للحصالة' : 'انسحب من الحصالة'); };
   const setGoal = btn('احفظ الهدف', () => { db.settings.jar = { ...j, goal: num(goal.input.value) }; commit(); }, 'line');
-  return card(h('h2', {}, 'الحصالة 🏺'), h('div', { class: 'top' }, h('div', { class: 'jar' }, h('i', { style: `height:${pct}%` })), h('div', { class: 'grow' }, h('div', { class: 'big' }, money(j.saved)), muted(j.goal ? `${pct}% من ${money(j.goal)}` : 'حدد هدفك'))),
+  return card(h('h2', {}, 'الحصالة 🏺'), h('div', { class: 'top' }, h('div', { class: 'jar' }, h('i', { style: `height:${pct}%` }), h('span', { class: 'coin' }, '🪙')), h('div', { class: 'grow' }, h('div', { class: 'big' }, money(j.saved)), muted(j.goal ? `${pct}% من ${money(j.goal)}` : 'حدد هدفك'))),
     amount.el, h('div', { class: 'row' }, btn('+ أضف', () => move(1), 'ok'), btn('اسحب', () => move(-1), 'line')), h('details', {}, h('summary', {}, 'تغيير الهدف'), goal.el, setGoal));
 }
 
@@ -476,14 +532,14 @@ const views = {
   today() {
     const due = dueToday(), done = doneToday(), total = due.length + done;
     return [heroCard(done, total, due.length),
-      pushCard(), demoCard(),
+      h('div', { class: 'sections' }, [['health', '💧', 'الصحة'], ['money', '💰', 'المالية'], ['goals', '⛰️', 'الأهداف'], ['calendar', '📅', 'التقويم'], ['year', '🔵', 'سنتي'], ['reset', '🌿', 'ترتيب الشهر']].map(([k, i, t]) => btn([h('span', { class: 'ico' }, i), h('span', {}, t)], () => go(k), 'chip'))),
+      habitCards(), pushCard(), demoCard(),
       h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'ثوابت الشهر 📌'), btn('كل الثوابت', () => go('fixed'), 'line')),
       fixedList().slice(0, 2).map(fixedCard),
       h('div', { class: 'g4' }, btn('🔔 تذكير', () => taskForm(), 'chip'), btn('📝 ملاحظة', quickNote, 'chip'), btn('💵 مبلغ', () => claimForm(), 'chip'), btn('📌 ثابت', () => fixedForm(), 'chip')),
       h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'أهم 3 أمور'), btn('أمر واحد ✦', () => go('focus'), 'light')),
       due.length ? due.slice(0, 3).map(taskCard) : empty('لا شيء عاجل. أضف تذكيراً.'),
       btn('+ تذكير جديد', () => taskForm()),
-      habitCards(),
       h('div', { class: 'g2' }, tile('ساعة الالتزامات', 'يومك في دائرة', () => go('dial'), 'deep'), tile('ميزان الأيام', 'شنو يدخل ويطلع', () => go('cash'), 'light'),
         tile('لوحتي', 'كيف يومك؟', () => go('board')), tile('كل الأقسام', 'العقارات، الوعود، التقارير', () => go('more'))),
       tile('استلمت من المالك؟', 'سجّل المبلغ وأرسل التبليغ', () => go('owner'), 'ok')];
@@ -579,7 +635,7 @@ const views = {
   money() {
     const list = db.claims.filter((c) => c.dir === claimDir).sort((a, b) => (a.due || 9e15) - (b.due || 9e15));
     const side = (d, label) => h('button', { type: 'button', class: 'tile ' + (claimDir === d ? 'deep' : ''), onclick: () => { claimDir = d; render(); } }, h('small', {}, label), h('span', { class: 'mid' }, money(sum(d, 'IQD'))), h('small', {}, `د.ع  ·  ${money(sum(d, 'USD'))} $`));
-    return [h('h1', {}, 'المالية'), h('div', { class: 'g2' }, side('due', '⬇ مستحقاتي'), side('owe', '⬆ التزاماتي')), jarCard(), btn(claimDir === 'due' ? '+ مستحق لي' : '+ التزام عليّ', () => claimForm()), list.length ? list.map(claimCard) : empty(claimDir === 'due' ? 'لا توجد مستحقات لك مسجلة.' : 'لا توجد التزامات عليك مسجلة.')];
+    return [h('h1', {}, 'المالية'), h('div', { class: 'g2' }, side('due', '⬇ مستحقاتي'), side('owe', '⬆ التزاماتي')), jarCard(), monthCards(), h('h2', {}, 'الديون والمستحقات'), btn(claimDir === 'due' ? '+ مستحق لي' : '+ التزام عليّ', () => claimForm()), list.length ? list.map(claimCard) : empty(claimDir === 'due' ? 'لا توجد مستحقات لك مسجلة.' : 'لا توجد التزامات عليك مسجلة.')];
   },
   projects() {
     return [h('h1', {}, 'المشاريع'), btn('+ مشروع', () => projectForm()), db.projects.length ? db.projects.map((p) => h('button', { type: 'button', class: 'card deep plain', style: 'padding:16px', onclick: () => projectView(p) }, h('div', { class: 'top', style: 'width:100%' }, h('div', { class: 'grow' }, h('h2', {}, p.name), muted(p.place || ''), h('div', {}, 'المستلم ' + money(p.received || 0))), ring(Number(p.progress) || 0, (p.progress || 0) + '%')))) : empty('أضف أول مشروع.')];
@@ -622,6 +678,36 @@ const views = {
       svg('svg', { width: 150, height: 150, viewBox: '0 0 150 150', 'aria-hidden': 'true' }, svg('circle', { cx: 75, cy: 75, r: 72, fill: '#B9A6E8', opacity: glow }), svg('path', { d: 'M75 35c16 20 24 32 24 46a24 24 0 0 1-48 0c0-14 8-26 24-46z', fill: '#F4DFA8' })),
       muted(t ? `باقي ${list.length}` : 'ما بقى شي'), h('h1', {}, t ? t.title : 'خلصت كلشي 🌟'), t && muted(when(t.at))), hold, t && btn('ليس الآن', () => snooze(t, 60), 'line')];
   },
+  health() {
+    const d = healthDay(), goalSteps = 8000, week = Array.from({ length: 7 }, (_, i) => ({ date: new Date(dayStart(i - 6)), v: healthDay(dateValue(dayStart(i - 6))) }));
+    const weekWorkouts = week.reduce((a, x) => a + x.v.workouts.length, 0);
+    const sleep = h('input', { type: 'range', min: 0, max: 12, step: 0.5, value: d.sleep, 'aria-label': 'ساعات النوم', onchange: (e) => setHealth({ sleep: Number(e.target.value) }) });
+    return [h('div', { class: 'top' }, h('h1', { class: 'grow' }, 'الصحة'), h('b', {}, `${weekWorkouts} / 3 تمارين`)),
+      h('div', { class: 'g2' },
+        h('div', { class: 'card tint-blue center' }, h('b', {}, 'الماء'), h('button', { type: 'button', class: 'plain', 'aria-label': 'أضف كوب', onclick: () => setHealth({ water: d.water + 1 }) }, glass(d.water)), h('span', { class: 'mid' }, `${d.water} / 8`), muted('المس الكأس'), btn('تراجع', () => setHealth({ water: Math.max(0, d.water - 1) }), 'line')),
+        h('div', { class: 'card tint-green center' }, h('b', {}, 'النوم'), ring(Math.min(100, d.sleep / 8 * 100), `${d.sleep}h`, 130, 'var(--line)', '#3B2470', 'currentColor'), sleep, muted('اسحب · الهدف 8'))),
+      h('div', { class: 'card center' }, h('b', {}, 'الخطوات'), ring(Math.min(100, d.steps / goalSteps * 100), String(d.steps), 140, 'var(--line)', '#5B3A9E', 'currentColor'), h('div', { class: 'walk' }, Array.from({ length: 10 }, (_, i) => h('span', { class: i < Math.round(d.steps / 800) ? 'f' : '' }, '👣'))),
+        h('div', { class: 'row', style: 'width:100%' }, btn('+ 1000', () => setHealth({ steps: d.steps + 1000 }), 'light'), btn('تصفير', () => setHealth({ steps: 0 }), 'line'))),
+      card(h('h2', {}, 'التمارين'), chips(WORKOUTS.map((w) => [w, w]), sport, (v) => { sport = v; render(); }), chips([15, 30, 45, 60, 90].map((m) => [m, `${m} د`]), minutes, (v) => { minutes = v; render(); }),
+        btn('سجّل التمرين', () => { setHealth({ workouts: [...d.workouts, { sport, minutes }] }); cheer('عفية'); }), h('div', { class: 'chips' }, week.flatMap((x) => x.v.workouts.map((w) => h('span', { class: 'pill' }, `${DAYS[x.date.getDay()]} · ${w.sport} ${w.minutes}د`))))),
+      card(h('h2', {}, 'هذا الأسبوع'), h('div', { class: 'chart' }, week.map((x) => h('div', {}, h('span', { class: 'tubes' }, h('i', {}, h('b', { style: `height:${Math.min(100, x.v.sleep / 10 * 100)}%;background:#8F7BD8` })), h('i', {}, h('b', { style: `height:${Math.min(100, x.v.water / 8 * 100)}%;background:#7FA9E8` }))), h('small', {}, ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'][x.date.getDay()])))), muted('🟣 النوم  🔵 الماء'))];
+  },
+  goals() {
+    const list = db.settings.goals || [], keep = (next) => { db.settings.goals = next; commit(); };
+    const name = field('هدف جديد', '', { placeholder: 'مثلاً: إكمال 3 مشاريع' });
+    const word = db.settings.word || '';
+    return [header('أهدافي ولوحة الطموح', 'today'), h('button', { type: 'button', class: 'card deep plain', style: 'padding:22px;align-items:center', onclick: () => { const w = prompt('كلمتك لسنة 2027', word); if (w !== null) { db.settings.word = w.trim(); commit(); } } }, muted('كلمتي لسنة 2027'), h('span', { class: 'big' }, word || 'المس لتختار')),
+      h('div', { class: 'g2' }, list.map((g, i) => h('div', { class: `habit h${i % 6}` }, h('b', {}, g.name), h('small', {}, g.pct >= 100 ? 'وصلت 🌟' : `${g.pct}%`), h('span', { class: 'bar', style: 'width:100%' }, h('i', { style: `width:${g.pct}%` })),
+        h('div', { class: 'row', style: 'width:100%' }, btn('+10', () => { g.pct = Math.min(100, g.pct + 10); keep(list); if (g.pct === 100) cheer('حققت الهدف'); }, 'chip'), btn('حذف', () => { if (confirm('حذف الهدف؟')) keep(list.filter((y) => y !== g)); }, 'chip'))))),
+      card(name.el, btn('إضافة', () => { if (name.input.value.trim()) keep([...list, { name: name.input.value.trim(), pct: 0 }]); }))];
+  },
+  reset() {
+    const month = dateValue(Date.now()).slice(0, 7), marks = (db.settings.reset || {})[month] || {};
+    const items = ['مراجعة مصاريف الشهر الماضي', 'تحديد ميزانية الشهر', 'متابعة المستحقات والديون', 'مراجعة المشاريع ونسب الإنجاز', 'ترتيب المكتب والملفات', 'حفظ نسخة احتياطية', 'اختيار 3 أهداف للشهر', 'موعد للراحة والعائلة'];
+    const n = items.filter((x) => marks[x]).length, pct = Math.round(100 * n / items.length);
+    return [header('ترتيب الشهر', 'today'), h('div', { class: 'card soft center' }, ring(pct, pct + '%', 120, 'rgba(59,36,112,.2)', '#5B3A9E', 'currentColor')),
+      items.map((x) => card(h('div', { class: 'top' }, h('button', { type: 'button', class: 'dot' + (marks[x] ? ' done' : ''), 'aria-label': x, onclick: () => { db.settings.reset = { ...db.settings.reset, [month]: { ...marks, [x]: !marks[x] } }; commit(); } }, marks[x] ? '✓' : ''), h('span', { class: 'grow' + (marks[x] ? ' done-text' : '') }, x))))];
+  },
   year() {
     const y = new Date().getFullYear(), today = dateValue(Date.now());
     let active = 0;
@@ -641,16 +727,17 @@ const views = {
       card(h('b', {}, 'الأمثلة التجريبية'), hasDemo() ? btn('امسح الأمثلة', clearDemo, 'line') : btn('املأ بأمثلة', fillDemo, 'light'))];
   },
   more() {
-    const links = [['fixed', 'الثوابت الشهرية', 'الرواتب والإيجار'], ['alerts', 'الإشعارات', 'إنجاز وتأجيل'], ['calendar', 'التقويم', 'وبطاقة قبل الموعد'], ['dial', 'ساعة الالتزامات', 'يومك في دائرة'], ['cash', 'ميزان الأيام', 'الداخل والطالع'], ['owner', 'استلام من المالك', 'وتبليغ واتساب'], ['parties', 'المقاولون والموردون', 'اتصال ومستحقات'], ['estate', 'العقارات والاستثمار', 'إيجارات وأقساط'], ['promises', 'القرارات والوعود', 'منو وفى'], ['board', 'لوحتي', 'كيف يومك؟'], ['habits', 'متابعاتي', 'إنجاز الأسبوع'], ['reports', 'البحث والتقارير', 'Excel وPDF'], ['year', 'سنتي بالنقاط', 'كل يوم نقطة'], ['settings', 'الإعدادات', 'المظهر والتنبيه']];
+    const links = [['fixed', 'الثوابت الشهرية', 'الرواتب والإيجار'], ['alerts', 'الإشعارات', 'إنجاز وتأجيل'], ['calendar', 'التقويم', 'وبطاقة قبل الموعد'], ['dial', 'ساعة الالتزامات', 'يومك في دائرة'], ['cash', 'ميزان الأيام', 'الداخل والطالع'], ['owner', 'استلام من المالك', 'وتبليغ واتساب'], ['parties', 'المقاولون والموردون', 'اتصال ومستحقات'], ['estate', 'العقارات والاستثمار', 'إيجارات وأقساط'], ['promises', 'القرارات والوعود', 'منو وفى'], ['board', 'لوحتي', 'كيف يومك؟'], ['habits', 'متابعاتي', 'إنجاز الأسبوع'], ['reports', 'البحث والتقارير', 'Excel وPDF'], ['health', 'الصحة', 'ماء ونوم ورياضة'], ['goals', 'أهدافي', 'ولوحة الطموح'], ['reset', 'ترتيب الشهر', 'بداية مرتبة'], ['year', 'سنتي بالنقاط', 'كل يوم نقطة'], ['settings', 'الإعدادات', 'المظهر والتنبيه']];
     return [h('h1', {}, 'كل الأقسام'), demoCard(), h('div', { class: 'g2' }, links.map((l, i) => tile(l[1], l[2], () => go(l[0]), [0, 3, 4, 7, 8, 11].includes(i) ? 'deep' : '')))];
   },
 };
-const TABS = [['today', 'يومي', '☀️'], ['dashboard', 'اللوحة', '📊'], ['money', 'المالية', '💰'], ['projects', 'المشاريع', '🏗️'], ['notes', 'المفكرة', '📝']];
+const TABS = [['today', 'يومي', '☀️'], ['health', 'الصحة', '💧'], ['money', 'المالية', '💰'], ['goals', 'الأهداف', '⛰️'], ['dashboard', 'اللوحة', '📊'], ['projects', 'المشاريع', '🏗️'], ['notes', 'المفكرة', '📝'], ['more', 'المزيد', '✨']];
 const theme = () => { document.documentElement.dataset.theme = db.settings.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); };
 
 function render() {
   document.getElementById('view').replaceChildren(...[views[tab]()].flat(3).filter(Boolean));
   document.getElementById('nav').replaceChildren(...TABS.map(([k, t, icon]) => btn([h('span', { class: 'ico', 'aria-hidden': 'true' }, icon), h('span', {}, t)], () => go(k), k === tab ? 'sel' : '')));
+  document.querySelector('#nav .sel')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 // alert while the app is open

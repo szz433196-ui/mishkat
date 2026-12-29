@@ -70,3 +70,20 @@ html[data-theme=dark] body{background:linear-gradient(170deg,#241A3A,#1A1423 60%
 .jar i{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(#FFD27A,#F2A95B);transition:height .8s}
 summary{cursor:pointer;color:var(--accent);min-height:44px;line-height:44px}
 nav button{flex-direction:column;gap:0}nav .ico{font-size:18px}
+
+nav{overflow-x:auto;scrollbar-width:none}nav button{flex:1 0 64px}
+.sections{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;flex:none}.sections button{flex:0 0 76px;flex-direction:column;gap:0;border-radius:18px;min-height:64px;box-shadow:0 6px 18px rgba(31,20,56,.08)}.sections .ico{font-size:22px}
+.habit{overflow:hidden;isolation:isolate;border:0;display:flex;justify-content:flex-start;align-items:flex-start;min-height:132px}
+.habit .fillup{position:absolute;left:0;right:0;bottom:0;background:rgba(91,58,158,.18);z-index:-1;transition:height .5s}
+.habit .ico{font-size:24px;line-height:1.3}.habit b{padding:0}
+.habit.h4{background:#F7DCEB}.habit.h5{background:#D4EEF2}
+.habits .g2 .habit.on{box-shadow:inset 0 0 0 2px #5B3A9E}
+.center{align-items:center;text-align:center}.tint-blue{background:linear-gradient(160deg,color-mix(in srgb,#9DB8F0 30%,var(--card)),var(--card))!important}.tint-green{background:linear-gradient(160deg,color-mix(in srgb,#A9CDB4 40%,var(--card)),var(--card))!important}
+.water{transition:y .5s,height .5s}
+.walk{display:flex;gap:4px}.walk span{opacity:.2}.walk .f{opacity:1}
+.pill{background:var(--soft);border-radius:14px;padding:4px 10px;font-size:12px}
+.chart{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}.tubes{display:flex;gap:3px;justify-content:center;height:110px}.tubes i{width:10px;border-radius:6px;background:var(--line);display:flex;align-items:flex-end;overflow:hidden}.tubes b{width:100%;border-radius:6px}
+.stat{background:var(--soft);border-radius:16px;padding:10px 14px}.pig{font-size:44px;animation:bob 3s ease-in-out infinite;display:inline-block}
+.coin{position:absolute;top:2px;left:22px;font-size:20px;animation:bob 1.8s ease-in-out infinite;z-index:1}
+.chip.day{padding:0;min-height:40px;border:1px solid var(--line)}.chip.day.sel{background:#1E6B47}
+.bloom{animation:pop .6s both;transform-box:fill-box;transform-origin:bottom}
