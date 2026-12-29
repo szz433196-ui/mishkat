@@ -418,7 +418,7 @@ function streak() {
 }
 const points = () => Object.values(db.settings.doneLog || {}).reduce((a, n) => a + n * 10, 0) + db.habits.reduce((a, x) => a + Object.values(x.marks).filter(Boolean).length * 5, 0);
 function scene(pct) {
-  const key = phase(new Date().getHours()), [top, low, sun] = SKY[key], night = key === 'night';
+  const key = sceneTime(), [top, low, sun] = SKY[key], night = key === 'night', lake = db.settings.view === 'lake';
   const P = (d, fill, extra = {}) => svg('path', { d, fill, ...extra });
   const C = (cx, cy, r, fill, extra = {}) => svg('circle', { cx, cy, r, fill, ...extra });
   const cloud = (x, y, k, cls) => svg('g', { class: cls, opacity: night ? 0.18 : 0.85 }, C(x, y, 11 * k, '#fff'), C(x + 13 * k, y - 6 * k, 14 * k, '#fff'), C(x + 28 * k, y, 11 * k, '#fff'), svg('rect', { x, y, width: 28 * k, height: 11 * k, fill: '#fff' }));
@@ -431,11 +431,13 @@ function scene(pct) {
     night ? svg('g', { class: 'stars' }, ...[[30, 30], [90, 18], [140, 46], [230, 20], [300, 60], [370, 26], [260, 44]].map(([x, y]) => C(x, y, 1.6, '#fff'))) : '',
     svg('g', { class: 'sun' }, C(62, 56, 30, sun, { opacity: 0.25 }), C(62, 56, 19, sun)),
     cloud(110, 50, 1, 'drift'), cloud(290, 34, 0.8, 'drift slow'),
+    lake ? svg('g', {}, P('M0 165Q80 130 170 160T400 140V230H0z', night ? '#372A5C' : '#A9C7C0'), P('M0 168Q200 156 400 170V200H0z', night ? '#2F4A78' : '#A8CBEF'), P('M60 178h40M190 184h60M300 176h36', 'none', { stroke: '#fff', 'stroke-width': 2, 'stroke-linecap': 'round', opacity: 0.6, class: 'drift' }))
+      : svg('g', {},
     P('M0 180L70 92L120 145L160 52L230 150L300 80L400 185V230H0z', night ? '#46366F' : '#B7A6E3'),
     P('M160 52L141 93L155 87L164 97L174 85L186 90z', '#fff', { opacity: night ? 0.5 : 0.95 }),
     P('M0 190L90 130L180 185L290 125L400 180V230H0z', night ? '#372A5C' : '#9C87D4'),
-    P('M88 168C130 150 105 130 135 112S140 80 160 60', 'none', { stroke: '#fff', 'stroke-width': 2, 'stroke-dasharray': '2 6' }),
-    svg('g', { class: 'bob' }, C(cx, cy - 12, 5, '#F2C9A5'), P(`M${cx - 6} ${cy - 6}h12v13h-12z`, '#3B2470'), C(cx + 9, cy - 1, 7, '#FFD27A', { opacity: 0.45 }), C(cx + 9, cy - 1, 3, '#FFE9A8')),
+    P('M88 168C130 150 105 130 135 112S140 80 160 60', 'none', { stroke: '#fff', 'stroke-width': 2, 'stroke-dasharray': '2 6' })),
+    lake ? '' : svg('g', { class: 'bob' }, C(cx, cy - 12, 5, '#F2C9A5'), P(`M${cx - 6} ${cy - 6}h12v13h-12z`, '#3B2470'), C(cx + 9, cy - 1, 7, '#FFD27A', { opacity: 0.45 }), C(cx + 9, cy - 1, 3, '#FFE9A8')),
     P('M0 186Q100 168 200 188T400 182V230H0z', night ? '#28465A' : '#A9CDB4'),
     tree(24, 200, 1), tree(46, 208, 1.2), tree(245, 200, 0.9), tree(375, 204, 1.2), tree(352, 196, 0.8),
     P('M292 184h34v22h-34z', night ? '#6B5340' : '#C79A74'), P('M286 186l23-19 23 19z', '#7A4E6E'), P('M304 193h9v13h-9z', night ? '#FFE08A' : '#6E4A3A'),
@@ -443,10 +445,19 @@ function scene(pct) {
     ...db.habits.filter((x) => x.marks[dateValue(dayStart())]).slice(0, 10).map((x, i) => svg('g', { class: 'bloom' }, P(`M${70 + i * 19} 214v-12`, 'none', { stroke: '#3F7A55', 'stroke-width': 2 }), C(70 + i * 19, 200, 5, ['#8F7BD8', '#F29C9C', '#FFD96B', '#7C9BE0'][i % 4]), C(70 + i * 19, 200, 1.8, '#fff'))),
     svg('g', { class: 'birds', stroke: night ? '#CBB8F5' : '#4A3F61', 'stroke-width': 1.5, fill: 'none' }, P('M200 70q5-6 10 0q5-6 10 0', 'none'), P('M225 82q4-5 8 0q4-5 8 0', 'none')));
 }
+const sceneTime = () => db.settings.time || phase(new Date().getHours());
+const setPref = (k, v) => { db.settings[k] = v; commit(); };
+function askName() { const n = prompt('اسمك', db.settings.name || ''); if (n !== null) setPref('name', n.trim()); }
+function sceneBar() {
+  const now = db.settings.time || '';
+  return h('div', { class: 'scenebar' }, [['', 'تلقائي', '⏱️'], ['dawn', 'الصبح', '🌅'], ['day', 'الظهر', '☀️'], ['dusk', 'المغرب', '🌇'], ['night', 'الليل', '🌙']].map(([v, t, i]) => h('button', { type: 'button', class: v === now ? 'sel' : '', 'aria-label': t, onclick: () => setPref('time', v) }, i)),
+    btn(db.settings.view === 'lake' ? '🏔️ جبل' : '🌊 بحيرة', () => setPref('view', db.settings.view === 'lake' ? '' : 'lake')));
+}
 function heroCard(done, total, left) {
   const d = new Date(), pct = total ? Math.round(100 * done / total) : 0, pts = points();
-  return h('div', { class: 'living ' + phase(d.getHours()) }, scene(pct),
-    h('div', { class: 'living-text' }, h('small', {}, `${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`), h('h1', {}, SKY[phase(d.getHours())][3]),
+  return h('div', { class: 'living ' + sceneTime() }, scene(pct),
+    h('div', { class: 'living-text' }, h('small', {}, `${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`), h('button', { type: 'button', class: 'plain hello', onclick: askName }, h('h1', {}, SKY[sceneTime()][3] + (db.settings.name ? '، ' + db.settings.name : ''))),
+      db.settings.word ? h('small', {}, `كلمتي لـ2027: ${db.settings.word}`) : db.settings.name ? null : h('small', {}, 'المس التحية وأضف اسمك'),
       h('span', {}, left ? `بقي ${left} لليوم` : done ? 'خلصت كل شي اليوم 🌟' : 'يومك فارغ')),
     h('div', { class: 'living-pills' }, h('span', {}, `🔥 ${streak()} يوم متواصل`), h('span', {}, `⭐ ${pts} نقطة`), h('span', {}, `المستوى ${Math.floor(pts / 200) + 1}`)),
     h('div', { class: 'living-ring' }, ring(pct, `${done}/${total}`, 66, 'rgba(59,36,112,.2)', '#5B3A9E', '#3B2470')));
@@ -482,6 +493,48 @@ function habitCards() {
         h('small', {}, `🔥 ${run} · ${run >= 7 ? '🌻' : run >= 3 ? '🌷' : '🌱'}`),
         h('span', { class: 'dots' }, Array.from({ length: 7 }, (_, k) => h('i', { class: x.marks[dateValue(dayStart(k - 6))] ? 'f' : '' }))));
     })), !shown.length && muted('ماكو شي هنا.'));
+}
+
+// ---------- today's plan, focus timer, journal
+let focusEnd = 0, focusLen = 25, focusTimer;
+const clock = (sec) => `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
+const focusLeft = () => (focusEnd ? Math.max(0, Math.round((focusEnd - Date.now()) / 1000)) : focusLen * 60);
+function focusTick() {
+  const el = document.getElementById('timer');
+  if (el) el.textContent = clock(focusLeft());
+  if (focusEnd && focusLeft() === 0) { focusEnd = 0; clearInterval(focusTimer); cheer('خلصت جلسة التركيز'); render(); }
+}
+function planCards() {
+  const key = dateValue(Date.now()), plan = (db.settings.plan || {})[key] || [], journal = (db.settings.journal || {})[key] || {};
+  const keep = (next) => setPref('plan', { ...db.settings.plan, [key]: next });
+  const note = (patch) => setPref('journal', { ...db.settings.journal, [key]: { ...journal, ...patch } });
+  const item = field('أولوية جديدة'), thanks = field('شنو الشي الحلو اليوم؟', journal.text || '', { multi: true, rows: 2 });
+  return [
+    card(h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'خطة اليوم'), muted(`${plan.filter((x) => x.done).length} من ${plan.length}`)),
+      plan.map((x, i) => h('div', { class: 'top' }, h('button', { type: 'button', class: 'dot' + (x.done ? ' done' : ''), 'aria-label': x.text, onclick: () => keep(plan.map((y, j) => (j === i ? { ...y, done: !y.done } : y))) }, x.done ? '✓' : String(i + 1)), h('span', { class: 'grow' + (x.done ? ' done-text' : '') }, x.text), btn('×', () => keep(plan.filter((_, j) => j !== i)), 'plain'))),
+      item.el, btn('أضف', () => { const v = item.input.value.trim(); if (v) keep([...plan, { text: v, done: false }]); }, 'light')),
+    h('div', { class: 'card center' }, h('h2', {}, 'مؤقت التركيز ⏳'), h('span', { id: 'timer', class: 'timer', dir: 'ltr' }, clock(focusLeft())),
+      chips([15, 25, 45].map((m) => [m, `${m} دقيقة`]), focusLen, (v) => { focusLen = v; focusEnd = 0; clearInterval(focusTimer); render(); }),
+      btn(focusEnd ? 'إيقاف' : 'ابدأ', () => { clearInterval(focusTimer); if (focusEnd) focusEnd = 0; else { focusEnd = Date.now() + focusLen * 60000; focusTimer = setInterval(focusTick, 1000); } render(); })),
+    card(h('h2', {}, 'دفتر اليوم ✨'), chips(['😄', '🙂', '😐', '😔', '😫'].map((m) => [m, m]), journal.mood, (v) => note({ mood: v })), thanks.el, btn('احفظ', () => { note({ text: thanks.input.value.trim() }); cheer('انحفظ'); }, 'light'))];
+}
+
+// ---------- vision board photos (shrunk so they fit in the phone's storage)
+function addPhoto(e) {
+  const file = e.target.files[0]; if (!file) return;
+  const url = URL.createObjectURL(file), img = new Image();
+  img.onload = () => {
+    const k = Math.min(1, 500 / Math.max(img.width, img.height)), c = h('canvas', { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+    setPref('vision', [...(db.settings.vision || []), { id: uid(), src: c.toDataURL('image/jpeg', 0.7) }]);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); alert('تعذّر فتح الصورة'); };
+  img.src = url;
+}
+function visionCard() {
+  const list = db.settings.vision || [];
+  return card(h('h2', {}, 'لوحة الطموح 🖼️'), list.length ? h('div', { class: 'vision' }, list.map((x) => h('button', { type: 'button', 'aria-label': 'حذف الصورة', onclick: () => { if (confirm('حذف الصورة؟')) setPref('vision', list.filter((y) => y.id !== x.id)); } }, h('img', { src: x.src, alt: '' })))) : muted('أضف صور أحلامك: بيت، سفرة، مشروع.'),
+    h('label', {}, 'أضف صورة', h('input', { type: 'file', accept: 'image/*', onchange: addPhoto })));
 }
 
 // ---------- health
@@ -533,7 +586,7 @@ const views = {
     const due = dueToday(), done = doneToday(), total = due.length + done;
     return [heroCard(done, total, due.length),
       h('div', { class: 'sections' }, [['health', '💧', 'الصحة'], ['money', '💰', 'المالية'], ['goals', '⛰️', 'الأهداف'], ['calendar', '📅', 'التقويم'], ['year', '🔵', 'سنتي'], ['reset', '🌿', 'ترتيب الشهر']].map(([k, i, t]) => btn([h('span', { class: 'ico' }, i), h('span', {}, t)], () => go(k), 'chip'))),
-      habitCards(), pushCard(), demoCard(),
+      sceneBar(), habitCards(), planCards(), pushCard(), demoCard(),
       h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'ثوابت الشهر 📌'), btn('كل الثوابت', () => go('fixed'), 'line')),
       fixedList().slice(0, 2).map(fixedCard),
       h('div', { class: 'g4' }, btn('🔔 تذكير', () => taskForm(), 'chip'), btn('📝 ملاحظة', quickNote, 'chip'), btn('💵 مبلغ', () => claimForm(), 'chip'), btn('📌 ثابت', () => fixedForm(), 'chip')),
@@ -619,12 +672,17 @@ const views = {
       fixedList().map(fixedCard), btn('+ موعد ثابت', () => fixedForm()), ideas.length && h('h2', {}, 'إضافة سريعة'), h('div', { class: 'chips' }, ideas.map(([title, day]) => btn(`+ ${title}`, () => fixedForm(null, { title, day }), 'chip')))];
   },
   calendar() {
-    const days = Array.from({ length: 14 }, (_, i) => { const from = dayStart(i), d = new Date(from), has = todo().some((t) => t.at >= from && t.at < dayStart(i + 1));
-      return h('button', { type: 'button', class: 'chip' + (i === calDay ? ' sel' : ''), style: `padding:0;flex-direction:column;gap:0;${has && i !== calDay ? 'background:var(--soft)' : ''}`, onclick: () => { calDay = i; render(); } }, h('small', {}, ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'][d.getDay()]), h('b', {}, String(d.getDate()))); });
+    const shownMonth = new Date(dayStart(calDay)), y = shownMonth.getFullYear(), m = shownMonth.getMonth();
+    const offset = (date) => Math.round((date.setHours(0, 0, 0, 0) - dayStart()) / 864e5);
+    const pick = (i) => { calDay = i; render(); };
+    const days = [...['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'].map((l) => h('small', { class: 'center' }, l)), ...Array.from({ length: new Date(y, m, 1).getDay() }, () => h('span', {})),
+      ...Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, k) => { const i = offset(new Date(y, m, k + 1)), from = dayStart(i), has = todo().some((t) => t.at >= from && t.at < dayStart(i + 1));
+        return h('button', { type: 'button', class: 'chip day' + (i === calDay ? ' sel' : '') + (i === 0 ? ' now' : ''), onclick: () => pick(i) }, h('span', {}, String(k + 1), h('br'), h('small', {}, has ? '●' : ' '))); })];
+    const month = card(h('div', { class: 'top' }, btn('‹ السابق', () => pick(offset(new Date(y, m - 1, 1))), 'line'), h('b', { class: 'grow center' }, `شهر ${m + 1} · ${y}`), btn('التالي ›', () => pick(offset(new Date(y, m + 1, 1))), 'line')), h('div', { class: 'g7' }, days));
     const list = todo().filter((t) => t.at >= (calDay ? dayStart(calDay) : 0) && t.at < dayStart(calDay + 1)).sort((a, b) => a.at - b.at);
     const prep = list.filter((t) => t.cat === 'اجتماع' || t.cat === 'مكالمة').map((t) => { const c = db.claims.filter((x) => x.party.length > 2 && t.title.includes(x.party) && x.amount > paid(x)), pr = db.promises.filter((x) => x.who.length > 2 && t.title.includes(x.who) && !x.state);
       return (c.length || pr.length) ? h('div', { class: 'card night' }, h('b', {}, 'قبل الموعد: ' + t.title), c.map((x) => muted(`${x.dir === 'owe' ? 'له بذمتك' : 'إلك بذمته'} ${money(x.amount - paid(x))} ${unit(x.currency)}`)), pr.map((x) => muted('وعد مفتوح: ' + x.text))) : null; });
-    return [header('التقويم', 'dashboard'), h('div', { class: 'g7' }, days), prep, list.length ? list.map(taskCard) : empty('لا مواعيد بهذا اليوم.'), btn('+ موعد', () => taskForm(null, { at: dayStart(calDay) + Math.max(10, calDay ? 10 : new Date().getHours() + 1) * 36e5 }))];
+    return [header('التقويم', 'today'), month, prep, list.length ? list.map(taskCard) : empty('لا مواعيد بهذا اليوم.'), btn('+ موعد', () => taskForm(null, { at: dayStart(calDay) + Math.max(10, calDay ? 10 : new Date().getHours() + 1) * 36e5 }))];
   },
   notes() {
     const list = h('div', { style: 'display:flex;flex-direction:column;gap:12px' });
@@ -699,6 +757,7 @@ const views = {
     return [header('أهدافي ولوحة الطموح', 'today'), h('button', { type: 'button', class: 'card deep plain', style: 'padding:22px;align-items:center', onclick: () => { const w = prompt('كلمتك لسنة 2027', word); if (w !== null) { db.settings.word = w.trim(); commit(); } } }, muted('كلمتي لسنة 2027'), h('span', { class: 'big' }, word || 'المس لتختار')),
       h('div', { class: 'g2' }, list.map((g, i) => h('div', { class: `habit h${i % 6}` }, h('b', {}, g.name), h('small', {}, g.pct >= 100 ? 'وصلت 🌟' : `${g.pct}%`), h('span', { class: 'bar', style: 'width:100%' }, h('i', { style: `width:${g.pct}%` })),
         h('div', { class: 'row', style: 'width:100%' }, btn('+10', () => { g.pct = Math.min(100, g.pct + 10); keep(list); if (g.pct === 100) cheer('حققت الهدف'); }, 'chip'), btn('حذف', () => { if (confirm('حذف الهدف؟')) keep(list.filter((y) => y !== g)); }, 'chip'))))),
+      visionCard(),
       card(name.el, btn('إضافة', () => { if (name.input.value.trim()) keep([...list, { name: name.input.value.trim(), pct: 0 }]); }))];
   },
   reset() {
