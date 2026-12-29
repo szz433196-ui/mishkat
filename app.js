@@ -404,12 +404,78 @@ function fillDemo() {
 function clearDemo() { if (!confirm('مسح الأمثلة التجريبية فقط؟')) return; for (const k of Object.keys(EMPTY)) db[k] = db[k].filter((x) => !x.demo); commit(); }
 const demoCard = () => hasDemo() ? card(h('b', {}, 'أنت تشاهد أمثلة تجريبية'), btn('امسح الأمثلة', clearDemo, 'line')) : (db.tasks.every((t) => t.fixed) && !db.claims.length && !db.projects.length ? card(h('b', {}, 'التطبيق فارغ'), muted('شوف الشاشات مملوءة بأمثلة، وامسحها بأي وقت.'), btn('املأ بأمثلة تجريبية ✨', fillDemo, 'light')) : null);
 
+// ---------- living scene, streak, points, habit cards
+const SKY = {
+  dawn: ['#C9BBF2', '#FBDDD6', '#FFD27A', 'صباح الخير'], day: ['#B9CCF5', '#EDE8FB', '#FFE08A', 'نهارك سعيد'],
+  dusk: ['#8E72C4', '#F3B9B0', '#FF9F6B', 'مساء الخير'], night: ['#201640', '#4B3A7A', '#F4F2F8', 'مساء الخير'],
+};
+const phase = (h24) => (h24 >= 5 && h24 < 11 ? 'dawn' : h24 >= 11 && h24 < 16 ? 'day' : h24 >= 16 && h24 < 19 ? 'dusk' : 'night');
+const activeDay = (key) => !!(db.settings.doneLog || {})[key] || db.habits.some((x) => x.marks[key]);
+function streak() {
+  let i = activeDay(dateValue(dayStart())) ? 0 : -1, n = 0;
+  while (activeDay(dateValue(dayStart(i)))) { n++; i--; }
+  return n;
+}
+const points = () => Object.values(db.settings.doneLog || {}).reduce((a, n) => a + n * 10, 0) + db.habits.reduce((a, x) => a + Object.values(x.marks).filter(Boolean).length * 5, 0);
+function scene(pct) {
+  const key = phase(new Date().getHours()), [top, low, sun] = SKY[key], night = key === 'night';
+  const P = (d, fill, extra = {}) => svg('path', { d, fill, ...extra });
+  const C = (cx, cy, r, fill, extra = {}) => svg('circle', { cx, cy, r, fill, ...extra });
+  const cloud = (x, y, k, cls) => svg('g', { class: cls, opacity: night ? 0.18 : 0.85 }, C(x, y, 11 * k, '#fff'), C(x + 13 * k, y - 6 * k, 14 * k, '#fff'), C(x + 28 * k, y, 11 * k, '#fff'), svg('rect', { x, y, width: 28 * k, height: 11 * k, fill: '#fff' }));
+  const tree = (x, y, k) => P(`M${x} ${y - 26 * k}l${9 * k} ${26 * k}h${-18 * k}z`, night ? '#2C4A52' : '#5E8F86');
+  // the climber goes up the mountain as today's tasks get done
+  const t = pct / 100, cx = 88 + 72 * t, cy = 168 - 108 * t;
+  const grad = svg('linearGradient', { id: 'sky', x1: 0, y1: 0, x2: 0, y2: 1 }, svg('stop', { offset: 0, 'stop-color': top }), svg('stop', { offset: 1, 'stop-color': low }));
+  return svg('svg', { class: 'scene', viewBox: '0 0 400 230', preserveAspectRatio: 'xMidYMax slice', 'aria-hidden': 'true' }, svg('defs', {}, grad),
+    svg('rect', { width: 400, height: 230, fill: 'url(#sky)' }),
+    night ? svg('g', { class: 'stars' }, ...[[30, 30], [90, 18], [140, 46], [230, 20], [300, 60], [370, 26], [260, 44]].map(([x, y]) => C(x, y, 1.6, '#fff'))) : '',
+    svg('g', { class: 'sun' }, C(62, 56, 30, sun, { opacity: 0.25 }), C(62, 56, 19, sun)),
+    cloud(110, 50, 1, 'drift'), cloud(290, 34, 0.8, 'drift slow'),
+    P('M0 180L70 92L120 145L160 52L230 150L300 80L400 185V230H0z', night ? '#46366F' : '#B7A6E3'),
+    P('M160 52L141 93L155 87L164 97L174 85L186 90z', '#fff', { opacity: night ? 0.5 : 0.95 }),
+    P('M0 190L90 130L180 185L290 125L400 180V230H0z', night ? '#372A5C' : '#9C87D4'),
+    P('M88 168C130 150 105 130 135 112S140 80 160 60', 'none', { stroke: '#fff', 'stroke-width': 2, 'stroke-dasharray': '2 6' }),
+    svg('g', { class: 'bob' }, C(cx, cy - 12, 5, '#F2C9A5'), P(`M${cx - 6} ${cy - 6}h12v13h-12z`, '#3B2470'), C(cx + 9, cy - 1, 7, '#FFD27A', { opacity: 0.45 }), C(cx + 9, cy - 1, 3, '#FFE9A8')),
+    P('M0 186Q100 168 200 188T400 182V230H0z', night ? '#28465A' : '#A9CDB4'),
+    tree(24, 200, 1), tree(46, 208, 1.2), tree(245, 200, 0.9), tree(375, 204, 1.2), tree(352, 196, 0.8),
+    P('M292 184h34v22h-34z', night ? '#6B5340' : '#C79A74'), P('M286 186l23-19 23 19z', '#7A4E6E'), P('M304 193h9v13h-9z', night ? '#FFE08A' : '#6E4A3A'),
+    svg('g', { class: 'birds', stroke: night ? '#CBB8F5' : '#4A3F61', 'stroke-width': 1.5, fill: 'none' }, P('M200 70q5-6 10 0q5-6 10 0', 'none'), P('M225 82q4-5 8 0q4-5 8 0', 'none')));
+}
+function heroCard(done, total, left) {
+  const d = new Date(), pct = total ? Math.round(100 * done / total) : 0, pts = points();
+  return h('div', { class: 'living ' + phase(d.getHours()) }, scene(pct),
+    h('div', { class: 'living-text' }, h('small', {}, `${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`), h('h1', {}, SKY[phase(d.getHours())][3]),
+      h('span', {}, left ? `بقي ${left} لليوم` : done ? 'خلصت كل شي اليوم 🌟' : 'يومك فارغ')),
+    h('div', { class: 'living-pills' }, h('span', {}, `🔥 ${streak()} يوم متواصل`), h('span', {}, `⭐ ${pts} نقطة`), h('span', {}, `المستوى ${Math.floor(pts / 200) + 1}`)),
+    h('div', { class: 'living-ring' }, ring(pct, `${done}/${total}`, 66, 'rgba(59,36,112,.2)', '#5B3A9E', '#3B2470')));
+}
+function habitCards() {
+  const key = dateValue(dayStart()), doneN = db.habits.filter((x) => x.marks[key]).length;
+  const add = (name) => { put('habits', { id: uid(), name, marks: {} }); commit(); };
+  const head = h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'عادات اليوم'), muted(db.habits.length ? `${doneN} من ${db.habits.length}` : ''), btn('تعديل', () => go('habits'), 'line'));
+  if (!db.habits.length) return [head, card(muted('اختر عادة وأتابعها وياك:'), h('div', { class: 'chips' }, ['متابعة الموقع', 'مراجعة الصندوق', 'مكالمات المتابعة', 'شرب الماء', 'المشي', 'القراءة'].map((n) => btn('+ ' + n, () => add(n), 'chip'))))];
+  return [head, h('div', { class: 'g2' }, db.habits.map((x, i) => {
+    const on = !!x.marks[key];
+    let run = 0; for (let j = on ? 0 : -1; x.marks[dateValue(dayStart(j))]; j--) run++;
+    return h('button', { type: 'button', class: `habit h${i % 4}${on ? ' on' : ''}`, 'aria-pressed': String(on), onclick: () => { x.marks[key] = !on; commit(); if (!on) cheer(doneN + 1 === db.habits.length ? 'كملت عاداتك كلها 🌟' : 'عاشت إيدك'); } },
+      h('span', { class: 'tick' }, on ? '✓' : ''), h('b', {}, x.name), h('small', {}, `🔥 ${run} يوم`),
+      h('span', { class: 'dots' }, Array.from({ length: 7 }, (_, k) => h('i', { class: x.marks[dateValue(dayStart(k - 6))] ? 'f' : '' }))));
+  }))];
+}
+function jarCard() {
+  const j = db.settings.jar || { goal: 0, saved: 0 }, pct = j.goal ? Math.min(100, Math.round(100 * j.saved / j.goal)) : 0;
+  const amount = field('المبلغ', '', { inputMode: 'numeric' }), goal = field('الهدف بالدينار', j.goal || '', { inputMode: 'numeric' });
+  const move = (sign) => { const n = num(amount.input.value); if (!(n > 0)) return alert('اكتب المبلغ'); if (sign < 0 && n > j.saved) return alert('المبلغ أكبر من الموجود بالحصالة'); db.settings.jar = { ...j, saved: j.saved + sign * n }; commit(); cheer(sign > 0 ? 'انضاف للحصالة' : 'انسحب من الحصالة'); };
+  const setGoal = btn('احفظ الهدف', () => { db.settings.jar = { ...j, goal: num(goal.input.value) }; commit(); }, 'line');
+  return card(h('h2', {}, 'الحصالة 🏺'), h('div', { class: 'top' }, h('div', { class: 'jar' }, h('i', { style: `height:${pct}%` })), h('div', { class: 'grow' }, h('div', { class: 'big' }, money(j.saved)), muted(j.goal ? `${pct}% من ${money(j.goal)}` : 'حدد هدفك'))),
+    amount.el, h('div', { class: 'row' }, btn('+ أضف', () => move(1), 'ok'), btn('اسحب', () => move(-1), 'line')), h('details', {}, h('summary', {}, 'تغيير الهدف'), goal.el, setGoal));
+}
+
 // ---------- screens
 const views = {
   today() {
-    const due = dueToday(), done = doneToday(), total = due.length + done, pct = total ? Math.round(100 * done / total) : 0;
-    const hr = new Date().getHours(), d = new Date();
-    return [h('div', { class: 'hero' }, h('div', { style: 'flex:1' }, h('div', { class: 'muted', style: 'color:#CBB8F5' }, `${DAYS[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}`), h('h1', {}, hr < 12 ? 'صباح الخير' : 'مساء الخير'), h('div', {}, due.length ? `بقي ${due.length} لليوم` : done ? 'خلصت كل شي اليوم 🌟' : 'يومك فارغ')), ring(pct, `${done}/${total}`)),
+    const due = dueToday(), done = doneToday(), total = due.length + done;
+    return [heroCard(done, total, due.length),
       pushCard(), demoCard(),
       h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'ثوابت الشهر 📌'), btn('كل الثوابت', () => go('fixed'), 'line')),
       fixedList().slice(0, 2).map(fixedCard),
@@ -417,6 +483,7 @@ const views = {
       h('div', { class: 'top' }, h('h2', { class: 'grow' }, 'أهم 3 أمور'), btn('أمر واحد ✦', () => go('focus'), 'light')),
       due.length ? due.slice(0, 3).map(taskCard) : empty('لا شيء عاجل. أضف تذكيراً.'),
       btn('+ تذكير جديد', () => taskForm()),
+      habitCards(),
       h('div', { class: 'g2' }, tile('ساعة الالتزامات', 'يومك في دائرة', () => go('dial'), 'deep'), tile('ميزان الأيام', 'شنو يدخل ويطلع', () => go('cash'), 'light'),
         tile('لوحتي', 'كيف يومك؟', () => go('board')), tile('كل الأقسام', 'العقارات، الوعود، التقارير', () => go('more'))),
       tile('استلمت من المالك؟', 'سجّل المبلغ وأرسل التبليغ', () => go('owner'), 'ok')];
@@ -512,7 +579,7 @@ const views = {
   money() {
     const list = db.claims.filter((c) => c.dir === claimDir).sort((a, b) => (a.due || 9e15) - (b.due || 9e15));
     const side = (d, label) => h('button', { type: 'button', class: 'tile ' + (claimDir === d ? 'deep' : ''), onclick: () => { claimDir = d; render(); } }, h('small', {}, label), h('span', { class: 'mid' }, money(sum(d, 'IQD'))), h('small', {}, `د.ع  ·  ${money(sum(d, 'USD'))} $`));
-    return [h('h1', {}, 'المالية'), h('div', { class: 'g2' }, side('due', '⬇ مستحقاتي'), side('owe', '⬆ التزاماتي')), btn(claimDir === 'due' ? '+ مستحق لي' : '+ التزام عليّ', () => claimForm()), list.length ? list.map(claimCard) : empty(claimDir === 'due' ? 'لا توجد مستحقات لك مسجلة.' : 'لا توجد التزامات عليك مسجلة.')];
+    return [h('h1', {}, 'المالية'), h('div', { class: 'g2' }, side('due', '⬇ مستحقاتي'), side('owe', '⬆ التزاماتي')), jarCard(), btn(claimDir === 'due' ? '+ مستحق لي' : '+ التزام عليّ', () => claimForm()), list.length ? list.map(claimCard) : empty(claimDir === 'due' ? 'لا توجد مستحقات لك مسجلة.' : 'لا توجد التزامات عليك مسجلة.')];
   },
   projects() {
     return [h('h1', {}, 'المشاريع'), btn('+ مشروع', () => projectForm()), db.projects.length ? db.projects.map((p) => h('button', { type: 'button', class: 'card deep plain', style: 'padding:16px', onclick: () => projectView(p) }, h('div', { class: 'top', style: 'width:100%' }, h('div', { class: 'grow' }, h('h2', {}, p.name), muted(p.place || ''), h('div', {}, 'المستلم ' + money(p.received || 0))), ring(Number(p.progress) || 0, (p.progress || 0) + '%')))) : empty('أضف أول مشروع.')];
@@ -555,6 +622,15 @@ const views = {
       svg('svg', { width: 150, height: 150, viewBox: '0 0 150 150', 'aria-hidden': 'true' }, svg('circle', { cx: 75, cy: 75, r: 72, fill: '#B9A6E8', opacity: glow }), svg('path', { d: 'M75 35c16 20 24 32 24 46a24 24 0 0 1-48 0c0-14 8-26 24-46z', fill: '#F4DFA8' })),
       muted(t ? `باقي ${list.length}` : 'ما بقى شي'), h('h1', {}, t ? t.title : 'خلصت كلشي 🌟'), t && muted(when(t.at))), hold, t && btn('ليس الآن', () => snooze(t, 60), 'line')];
   },
+  year() {
+    const y = new Date().getFullYear(), today = dateValue(Date.now());
+    let active = 0;
+    const months = Array.from({ length: 12 }, (_, m) => {
+      const dots = Array.from({ length: new Date(y, m + 1, 0).getDate() }, (_, i) => { const key = `${y}-${pad(m + 1)}-${pad(i + 1)}`, on = activeDay(key); if (on) active++; return h('i', { class: (on ? 'f' : '') + (key === today ? ' now' : ''), title: key }); });
+      return card(h('b', {}, `شهر ${m + 1}`), h('div', { class: 'year' }, dots));
+    });
+    return [header(`سنتي ${y} بالنقاط`), h('div', { class: 'card deep' }, h('span', { class: 'big' }, `${active} يوم فعّال`), muted('كل يوم تنجز بيه مهمة أو عادة يتلوّن.')), h('div', { class: 'g2' }, months)];
+  },
   settings() {
     const s = db.settings, set = (k, v) => { s[k] = v; commit(); if (k === 'theme') theme(); };
     const file = h('input', { type: 'file', accept: '.json,application/json', onchange: restore });
@@ -565,16 +641,16 @@ const views = {
       card(h('b', {}, 'الأمثلة التجريبية'), hasDemo() ? btn('امسح الأمثلة', clearDemo, 'line') : btn('املأ بأمثلة', fillDemo, 'light'))];
   },
   more() {
-    const links = [['fixed', 'الثوابت الشهرية', 'الرواتب والإيجار'], ['alerts', 'الإشعارات', 'إنجاز وتأجيل'], ['calendar', 'التقويم', 'وبطاقة قبل الموعد'], ['dial', 'ساعة الالتزامات', 'يومك في دائرة'], ['cash', 'ميزان الأيام', 'الداخل والطالع'], ['owner', 'استلام من المالك', 'وتبليغ واتساب'], ['parties', 'المقاولون والموردون', 'اتصال ومستحقات'], ['estate', 'العقارات والاستثمار', 'إيجارات وأقساط'], ['promises', 'القرارات والوعود', 'منو وفى'], ['board', 'لوحتي', 'كيف يومك؟'], ['habits', 'متابعاتي', 'إنجاز الأسبوع'], ['reports', 'البحث والتقارير', 'Excel وPDF'], ['settings', 'الإعدادات', 'المظهر والتنبيه']];
+    const links = [['fixed', 'الثوابت الشهرية', 'الرواتب والإيجار'], ['alerts', 'الإشعارات', 'إنجاز وتأجيل'], ['calendar', 'التقويم', 'وبطاقة قبل الموعد'], ['dial', 'ساعة الالتزامات', 'يومك في دائرة'], ['cash', 'ميزان الأيام', 'الداخل والطالع'], ['owner', 'استلام من المالك', 'وتبليغ واتساب'], ['parties', 'المقاولون والموردون', 'اتصال ومستحقات'], ['estate', 'العقارات والاستثمار', 'إيجارات وأقساط'], ['promises', 'القرارات والوعود', 'منو وفى'], ['board', 'لوحتي', 'كيف يومك؟'], ['habits', 'متابعاتي', 'إنجاز الأسبوع'], ['reports', 'البحث والتقارير', 'Excel وPDF'], ['year', 'سنتي بالنقاط', 'كل يوم نقطة'], ['settings', 'الإعدادات', 'المظهر والتنبيه']];
     return [h('h1', {}, 'كل الأقسام'), demoCard(), h('div', { class: 'g2' }, links.map((l, i) => tile(l[1], l[2], () => go(l[0]), [0, 3, 4, 7, 8, 11].includes(i) ? 'deep' : '')))];
   },
 };
-const TABS = [['today', 'يومي'], ['dashboard', 'اللوحة'], ['money', 'المالية'], ['projects', 'المشاريع'], ['notes', 'المفكرة']];
+const TABS = [['today', 'يومي', '☀️'], ['dashboard', 'اللوحة', '📊'], ['money', 'المالية', '💰'], ['projects', 'المشاريع', '🏗️'], ['notes', 'المفكرة', '📝']];
 const theme = () => { document.documentElement.dataset.theme = db.settings.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); };
 
 function render() {
   document.getElementById('view').replaceChildren(...[views[tab]()].flat(3).filter(Boolean));
-  document.getElementById('nav').replaceChildren(...TABS.map(([k, t]) => btn(t, () => go(k), k === tab ? 'sel' : '')));
+  document.getElementById('nav').replaceChildren(...TABS.map(([k, t, icon]) => btn([h('span', { class: 'ico', 'aria-hidden': 'true' }, icon), h('span', {}, t)], () => go(k), k === tab ? 'sel' : '')));
 }
 
 // alert while the app is open

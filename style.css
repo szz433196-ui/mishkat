@@ -42,3 +42,31 @@ nav button.sel{color:var(--accent);font-weight:700}
 .hold i{position:absolute;top:0;bottom:0;right:0;width:0;background:#fff;opacity:.55}.hold span{position:relative}
 #cheer{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:9;pointer-events:none}
 #cheer>div{background:#1E6B47;color:#fff;border-radius:28px;padding:26px 34px;font-size:20px;font-weight:700;text-align:center;animation:pop .4s cubic-bezier(.3,1.6,.5,1);box-shadow:0 20px 50px rgba(0,0,0,.35)}
+
+/* ---------- soft planner look */
+body{background:linear-gradient(170deg,#E9E3FA 0%,#F3F1F7 40%,#FBEDEA 100%) fixed}
+html[data-theme=dark] body{background:linear-gradient(170deg,#241A3A,#1A1423 60%) fixed}
+.card:not(.deep):not(.night):not(.soft){background:color-mix(in srgb,var(--card) 82%,transparent);border:1px solid color-mix(in srgb,#fff 45%,transparent)}
+.living{position:relative;margin:calc(-12px - env(safe-area-inset-top)) -16px 0;height:calc(290px + env(safe-area-inset-top));border-radius:0 0 30px 30px;overflow:hidden;color:#2A1C52}
+.living.night{color:#F4F2F8}.living.dusk{color:#21143F}
+.scene{position:absolute;inset:0;width:100%;height:100%}
+.living-text{position:absolute;top:calc(16px + env(safe-area-inset-top));right:20px;display:flex;flex-direction:column}
+.living-text h1{font-size:32px}
+.living-ring{position:absolute;top:calc(18px + env(safe-area-inset-top));left:18px;background:rgba(255,255,255,.75);border-radius:50%;padding:3px;line-height:0}
+.living-pills{position:absolute;bottom:10px;left:0;right:0;display:flex;justify-content:center;gap:6px}
+.living-pills span{background:rgba(255,255,255,.85);color:#3B2470;border-radius:20px;padding:4px 10px;font-size:12px;font-weight:700}
+.drift{animation:drift 14s ease-in-out infinite alternate}.drift.slow{animation-duration:22s}
+.birds{animation:drift 9s ease-in-out infinite alternate}.bob{animation:bob 2.4s ease-in-out infinite}.sun{animation:bob 6s ease-in-out infinite}.stars{animation:twinkle 3s ease-in-out infinite alternate}
+@keyframes drift{from{transform:translateX(-22px)}to{transform:translateX(26px)}}@keyframes bob{50%{transform:translateY(-4px)}}@keyframes twinkle{from{opacity:.3}}
+.habit{min-height:104px;border-radius:20px;flex-direction:column;align-items:flex-start;gap:2px;padding:12px;color:#2A1C52;text-align:right;position:relative}
+.habit.h0{background:#FBD9D0}.habit.h1{background:#FBEBB8}.habit.h2{background:#D3EBD6}.habit.h3{background:#D6DEFA}
+.habit small{font-weight:500;font-size:12px}
+.habit .tick{position:absolute;top:10px;left:10px;width:28px;height:28px;border-radius:50%;background:#fff;border:2px solid #5B3A9E;display:flex;align-items:center;justify-content:center}
+.habit.on .tick{background:#5B3A9E;color:#fff}
+.habit b{padding-left:34px}
+.dots{display:flex;gap:4px;margin-top:6px}.dots i{width:7px;height:7px;border-radius:50%;background:rgba(42,28,82,.18)}.dots i.f{background:#5B3A9E}
+.year{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.year i{aspect-ratio:1;border-radius:50%;background:var(--line)}.year i.f{background:#7C5CC4}.year i.now{outline:2px solid var(--accent);outline-offset:1px}
+.jar{width:74px;height:92px;border:3px solid var(--lilac);border-radius:14px 14px 26px 26px;position:relative;overflow:hidden;flex:none}
+.jar i{position:absolute;bottom:0;left:0;right:0;background:linear-gradient(#FFD27A,#F2A95B);transition:height .8s}
+summary{cursor:pointer;color:var(--accent);min-height:44px;line-height:44px}
+nav button{flex-direction:column;gap:0}nav .ico{font-size:18px}
